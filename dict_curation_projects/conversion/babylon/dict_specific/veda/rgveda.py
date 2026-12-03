@@ -12,6 +12,7 @@ from indic_transliteration.sanscript.schemes.brahmic import accent
 
 from .padasvara_common import (
     build_compound_extra_headwords,
+    collect_corpus_svara_derivations,
     convert_counts_and_loci_to_us,
     dump_padasvara_babylon,
     us_to_dependent_pada,
@@ -180,6 +181,7 @@ def dump_all(dest_dirs: tuple[str, ...] = DEFAULT_DEST_DIRS, *, include_meanings
       "- Ṛgveda Śākala padapāṭha (US accent notation).\n"
       "- Built by `dict_curation_projects.conversion.babylon.dict_specific.veda.rgveda`.\n"
   )
+  derivations = collect_corpus_svara_derivations("rv", source_dirs=(BASE_DIR,))
   for dest_dir in dest_dirs:
     if os.path.isdir(os.path.dirname(dest_dir)):
       dump_padasvara_babylon(
@@ -190,6 +192,7 @@ def dump_all(dest_dirs: tuple[str, ...] = DEFAULT_DEST_DIRS, *, include_meanings
           citation_sep=", ",
           extra_headwords=extra_headwords,
           meanings=meanings,
+          derivations=derivations,
       )
       readme_path = os.path.join(dest_dir, "README.md")
       if not os.path.exists(readme_path):

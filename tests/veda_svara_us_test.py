@@ -371,4 +371,95 @@ def test_madhyandina_missing_leading_anudatta_compounds_and_chapter_collection(t
   assert "इषे᳓ (1)<br>1.1" in bab_k and "देव᳓स्य (1)<br>1.2" in bab_k
 
 
+def test_atharva_content_collection_reads_shaunaka_from_rv_merged_includes(tmp_path: Path):
+  from dict_curation_projects.conversion.babylon.dict_specific.veda import atharva
+
+  v_root = tmp_path / "vishvasa"
+  rv_sarva = v_root / "vedAH_Rk" / "static" / "shAkalam" / "saMhitA" / "sarvASh_TIkAH" / "08" / "011" / "10_pratno_hi.md"
+  rv_sarva.parent.mkdir(parents=True)
+  rv_sarva.write_text(
+      "<details><summary>पद-पाठः</summary>\n\nप्र॒त्नः । हि । क॒म् । पि॒प्रय॑स्व ॥\n</details>\n"
+      "<details><summary>पदपाठः - शौनकः</summary>\n\nप्र॒त्नः। हि। कम्। प्रि॒प्राय॑स्व। ११०.१।\n</details>\n",
+      encoding="utf-8",
+  )
+  av_native = v_root / "vedAH" / "static" / "atharva" / "shaunakam" / "rUDha-saMhitA" / "sarvASh_TIkAH" / "06" / "110_dIrghAyuH" / "02_foo.md"
+  av_native.parent.mkdir(parents=True)
+  av_native.write_text(
+      "<details><summary>पदपाठः</summary>\n\nअ॒ग्निः। होता॑। ११०.२।\n</details>\n",
+      encoding="utf-8",
+  )
+  av_content = v_root / "vedAH" / "content" / "atharva" / "shaunakam" / "rUDha-saMhitA" / "sarva-prastutiH" / "06"
+  av_content.mkdir(parents=True)
+  (av_content / "110_dIrghAyuH.md").write_text(
+      "+++\ntitle = '११०'\n+++\n\n"
+      "## ०१ प्रत्नो हि\n"
+      '<div class="js_include" url="/vedAH_Rk/shAkalam/saMhitA/sarvASh_TIkAH/08/011/10_pratno_hi.md"></div>\n'
+      "## ०२ अग्निः\n"
+      '<div class="js_include" url="/vedAH/atharva/shaunakam/rUDha-saMhitA/sarvASh_TIkAH/06/110_dIrghAyuH/02_foo.md"></div>\n',
+      encoding="utf-8",
+  )
+  counts, loci = atharva.get_dict(
+      dir_path=str(v_root / "vedAH" / "content" / "atharva" / "shaunakam" / "rUDha-saMhitA" / "sarva-prastutiH"),
+      vishvasa_root=str(v_root),
+  )
+  assert counts["प्रि॒प्राय॑स्व"] == 1 and "पि॒प्रय॑स्व" not in counts
+  assert counts["कम्"] == 1 and "क॒म्" not in counts
+  assert counts["अ॒ग्निः"] == 1
+  assert loci["प्रि॒प्राय॑स्व"] == ["/06/110/01"]
+  assert loci["अ॒ग्निः"] == ["/06/110/02"]
+
+
+def test_padasvara_and_prakrti_svara_derivations_roundtrip(tmp_path: Path):
+  from dict_curation_projects.conversion.babylon.dict_specific.veda import prakrti_svara
+
+  md = (
+      "<details><summary>स्वर-व्युत्पत्तिः</summary>\n\n"
+      "- अग्नि᳓म् (उणा॰ ४.५० नि, प्रत्ययस्वरः पा॰ ३.१.३)\n"
+      "- ईळे (तिङन्तम् अनुदात्तम्, पा॰ ८.१.२८)\n"
+      "- इम᳓म्\n"
+      "</details>\n"
+      "<details><summary>पद-पाठः (यान्त्रिकः)</summary>\n\n"
+      "- अग्नि᳓म् (उणा॰ ४.५० नि, प्रत्ययस्वरः पा॰ ३.१.३, *TS*-10, *RV*-20)\n"
+      "- अग्नि᳓म् (फि॰ १.१, *MW*)\n"
+      "- ईळे → **ई᳓ळे** (पा॰ ८.१.६६)\n"
+      "</details>\n"
+  )
+  pairs = padasvara_common.extract_svara_derivations_from_text(md)
+  assert ("अग्नि᳓म्", "उणा॰ ४.५० नि, प्रत्ययस्वरः पा॰ ३.१.३") in pairs
+  assert ("ईळे", "तिङन्तम् अनुदात्तम्, पा॰ ८.१.२८") in pairs
+  # Correction arrows (`→`) are excluded
+  assert all("ई᳓ळे" != p for p, _ in pairs)
+
+  dest = tmp_path / "rv-padasvara-dev"
+  dest.mkdir()
+  padasvara_common.dump_padasvara_babylon(
+      counts={"अग्नि᳓म्": 2, "ईळे": 1},
+      loci={"अग्नि᳓म्": ["1.1.1"], "ईळे": ["1.1.1"]},
+      dest_dir=str(dest),
+      meanings={"अग्नि᳓म्": "fire (Sāyaṇa)"},
+      derivations={
+          "अग्नि᳓म्": ["उणा॰ ४.५० नि, प्रत्ययस्वरः पा॰ ३.१.३"],
+          "ईळे": ["तिङन्तम् अनुदात्तम्, पा॰ ८.१.२८"],
+      },
+  )
+  bab_path = dest / "rv-padasvara-dev.babylon"
+  bab_txt = bab_path.read_text(encoding="utf-8")
+  st = padasvara_common.validate_veda_babylon_text(bab_txt)
+  assert st["bad_format"] == 0 and st["uncited"] == 0 and st["with_derivation"] == 2
+  assert "<i>व्युत्पत्तिः:</i> उणा॰ ४.५० नि, प्रत्ययस्वरः पा॰ ३.१.३" in bab_txt
+
+  # prakrti_svara cleanly loads entries + derivations without confusing derivation lines for loci!
+  raw_entries = prakrti_svara.load_padasvara_entries(bab_path)
+  form_derivs = prakrti_svara.load_padasvara_derivations(bab_path)
+  assert form_derivs["अग्नि᳓म्"] == ("उणा॰ ४.५० नि, प्रत्ययस्वरः पा॰ ३.१.३",)
+  assert any(f == "अग्नि᳓म्" and l == ("1.1.1",) for f, _, l in raw_entries)
+  defs_dev, _, _ = prakrti_svara.generate_prakrti_definitions(
+      raw_entries, already_us=True, vedaweb_prior={}, form_derivations=form_derivs
+  )
+  agni_defs = [d for d in defs_dev if "अग्नि" in d.headwords_tuple]
+  assert agni_defs and "<i>व्युत्पत्तिः:</i> उणा॰ ४.५० नि, प्रत्ययस्वरः पा॰ ३.१.३" in agni_defs[0].meaning
+
+
+
+
 

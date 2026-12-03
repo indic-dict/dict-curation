@@ -21,6 +21,7 @@ from typing import Iterable, Sequence
 from indic_transliteration import sanscript
 from vidyut.kosha import PadaEntry
 
+from doc_curation.md.content_processor.details import common as details_common
 from doc_curation.sanskrit.accent import provenance as accent_prov
 from doc_curation.sanskrit.accent import shatapatha_solver as ss
 from dict_curation_projects.conversion.babylon.dict_specific.veda import (
@@ -348,14 +349,14 @@ CORPUS_CONFIGS: dict[str, CorpusConfig] = {
     ),
     "av": CorpusConfig(
         key="av",
-        default_source_dir="/home/vvasuki/gitland/vishvAsa/vedAH/static/atharva/shaunakam/rUDha-saMhitA/sarvASh_TIkAH",
-        glob_pattern="**/[0-9][0-9]*.md",
-        cluster_mode="file",
-        expand_includes=False,
+        default_source_dir="/home/vvasuki/gitland/vishvAsa/vedAH/content/atharva/shaunakam/rUDha-saMhitA/sarva-prastutiH",
+        glob_pattern="[0-9][0-9]/[0-9]*.md",
+        cluster_mode="cluster",
+        expand_includes=True,
         en_priority=("Whitney", "Griffith", "Gemini 3.8 Flash"),
         sa_comm_prefixes=("सायण-भाष्यम्",),
         hi_comm_prefixes=("पण्डित क्षेमकरणदास त्रिवेदी - पदार्थः",),
-        padapatha_prefixes=("पद-पाठः", "पदपाठः"),
+        padapatha_prefixes=("पदपाठः - शौनकः", "पदपाठः", "पद-पाठः"),
         has_trivedi_sa=True,
     ),
     "ts": CorpusConfig(
@@ -1151,9 +1152,9 @@ def _parse_file_unit(
     file_locus: str = "",
 ) -> None:
     state = _new_state(file_locus)
-    for m in accent_prov.LEAF_DETAILS_RE.finditer(txt):
-        hdr = m.group(1).strip()
-        bd = _ANNOT_RE.sub(r"\1", m.group(2).strip()) if "[[" in m.group(2) else m.group(2).strip()
+    for blk in details_common.parse_details(txt, leaves_only=True):
+        hdr = blk.title
+        bd = _ANNOT_RE.sub(r"\1", blk.body) if "[[" in blk.body else blk.body
         if hdr.startswith("विश्वास-प्रस्तुतिः"):
             state["vp"] = bd
         else:
@@ -1170,7 +1171,7 @@ def _parse_cluster_units(
     *,
     file_locus: str = "",
 ) -> None:
-    use_sec_num = config.key in ("vs-m", "vs-k", "sb-m", "sb-k") or "." not in file_locus
+    use_sec_num = config.key in ("av", "vs-m", "vs-k", "sb-m", "sb-k") or "." not in file_locus
     events: list[tuple[int, str, str, str]] = []
     if use_sec_num:
         for m in _HEADING_NUM_RE.finditer(txt):
@@ -1180,9 +1181,9 @@ def _parse_cluster_units(
         hdr = m.group(1).strip()
         if hdr == "सर्वाष् टीकाः":
             events.append((m.start(), "tika", hdr, ""))
-    for m in accent_prov.LEAF_DETAILS_RE.finditer(txt):
-        bd = _ANNOT_RE.sub(r"\1", m.group(2).strip()) if "[[" in m.group(2) else m.group(2).strip()
-        events.append((m.start(), "leaf", m.group(1).strip(), bd))
+    for blk in details_common.parse_details(txt, leaves_only=True):
+        bd = _ANNOT_RE.sub(r"\1", blk.body) if "[[" in blk.body else blk.body
+        events.append((blk.start, "leaf", blk.title, bd))
     events.sort(key=lambda x: x[0])
 
     cur_sec = ""
@@ -1195,9 +1196,14 @@ def _parse_cluster_units(
     state = _new_state(_cur_locus())
     for _, kind, hdr, bd in events:
         if kind == "heading":
-            cur_sec = hdr
-            if not state["vp"] and not state["saw_tika"] and not state["bares"]:
-                state["locus"] = _cur_locus()
+            if config.key == "av" and (state["vp"] or state["saw_tika"] or state["bares"]):
+                _flush_state(state, out)
+                cur_sec = hdr
+                state = _new_state(_cur_locus())
+            else:
+                cur_sec = hdr
+                if not state["vp"] and not state["saw_tika"] and not state["bares"]:
+                    state["locus"] = _cur_locus()
             continue
         if kind == "tika":
             if state["saw_tika"]:
@@ -1205,15 +1211,16 @@ def _parse_cluster_units(
                 state = _new_state(_cur_locus())
             state["saw_tika"] = True
             continue
-        if hdr.startswith("विश्वास-प्रस्तुतिः"):
+        hdr_clean = re.sub(r"</?h\d>", "", hdr).replace("...{Loading}...", "").strip()
+        if hdr_clean.startswith("विश्वास-प्रस्तुतिः"):
             _flush_state(state, out)
             state = _new_state(_cur_locus())
-            if (not include_yantra and "यन्त्र-स्वरः" in hdr) or "व्यत्यस्त-स्वराः" in hdr:
+            if (not include_yantra and "यन्त्र-स्वरः" in hdr_clean) or "व्यत्यस्त-स्वराः" in hdr_clean:
                 state["skip"] = True
             else:
                 state["vp"] = bd
             continue
-        _classify_leaf(hdr, bd, config, pad_score_fn, state)
+        _classify_leaf(hdr_clean, bd, config, pad_score_fn, state)
     _flush_state(state, out)
 
 

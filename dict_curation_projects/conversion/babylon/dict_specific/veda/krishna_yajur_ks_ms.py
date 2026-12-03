@@ -172,6 +172,9 @@ def _dump_corpus(
       "- Built by `dict_curation_projects.conversion.babylon.dict_specific.veda.krishna_yajur_ks_ms` "
       "from `पद-पाठः (यान्त्रिकः)` blocks.\n"
   )
+  from .padasvara_common import collect_corpus_svara_derivations
+
+  derivations = collect_corpus_svara_derivations(corpus, source_dirs=(source_dir,))
   for dest_dir in dest_dirs:
     assert_writable_dict_dest(dest_dir)
     if os.path.isdir(os.path.dirname(dest_dir)):
@@ -183,6 +186,7 @@ def _dump_corpus(
           citation_sep=", ",
           extra_headwords=extra_headwords,
           meanings=meanings,
+          derivations=derivations,
       )
       Path(os.path.join(dest_dir, "README.md")).write_text(readme_text, encoding="utf-8")
   return counts, skipped

@@ -175,6 +175,11 @@ def test_sb_spec_and_four_part_loci():
   assert sb_spec.source_name == "syv-sb-m-pada-svara"
   assert sb_spec.already_us is True
 
+  sbk_spec = next(s for s in prakrti_svara.VEDA_SPECS if s.key == "sb-k")
+  assert sbk_spec.dest_name == "syv-sb-k-prakRti-svara"
+  assert sbk_spec.source_name == "syv-sb-k-pada-svara"
+  assert sbk_spec.already_us is True
+
   vsm_spec = next(s for s in prakrti_svara.VEDA_SPECS if s.key == "vs-m")
   vsk_spec = next(s for s in prakrti_svara.VEDA_SPECS if s.key == "vs-k")
   assert vsm_spec.dest_name == "syv-vs-m-prakRti-svara"

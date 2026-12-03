@@ -615,6 +615,9 @@ def dump_all(dest_dirs: tuple[str, ...] = DEFAULT_DEST_DIRS, *, include_meanings
       if include_meanings
       else None
   )
+  from .padasvara_common import collect_corpus_svara_derivations
+
+  derivations = collect_corpus_svara_derivations("ts")
   for dest_dir in dest_dirs:
     if os.path.isdir(os.path.dirname(dest_dir)):
       dump_padasvara_babylon(
@@ -625,6 +628,7 @@ def dump_all(dest_dirs: tuple[str, ...] = DEFAULT_DEST_DIRS, *, include_meanings
           citation_sep=", ",
           extra_headwords=extra_headwords,
           meanings=meanings,
+          derivations=derivations,
       )
 
 

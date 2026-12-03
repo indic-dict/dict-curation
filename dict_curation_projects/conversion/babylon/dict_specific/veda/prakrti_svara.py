@@ -2,8 +2,9 @@
 
 Derives US-accented (``᳓`` / ``᳙``) nominal prātipadika stems, avyayas,
 and dhātu (verbal) finite-form synopses from existing Vedic padapāṭha
-svara dictionaries (TS, RV, AV, VS-M, VS-K, ŚB-M, TB, TK), writing ``.babylon``
-and ``README.md`` outputs into all mirrored kAvya directories.
+svara dictionaries (TS, RV, AV, VS-M, VS-K, ŚB-M, ŚB-K, TB, TK, MS, KS),
+writing ``.babylon`` and ``README.md`` outputs into all mirrored kAvya
+directories.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from vidyut.prakriya import Krt, Lakara, Linga, Pratipadika, Vacana, Vibhakti, V
 from . import taittiriya
 from .padasvara_common import (
     ALL_ACCENTS_RE as _ALL_ACCENTS_RE,
+    DERIVATION_PREFIX,
     DEVATA_DVANDVA_PREFIXES as _DEVATA_DVANDVA_PREFIXES,
     ENCLITIC_PARTICLES as _ENCLITIC_PARTICLES,
     NormalizedPada,
@@ -100,6 +102,13 @@ VEDA_SPECS: tuple[VedaDictSpec, ...] = (
         source_name="syv-sb-m-pada-svara",
         already_us=True,
         description="Śukla Yajurveda Mādhyandina Śatapatha Brāhmaṇa prakṛti-svara (stems & dhātus, US notation)",
+    ),
+    VedaDictSpec(
+        key="sb-k",
+        dest_name="syv-sb-k-prakRti-svara",
+        source_name="syv-sb-k-pada-svara",
+        already_us=True,
+        description="Śukla Yajurveda Kāṇva Śatapatha Brāhmaṇa prakṛti-svara (stems & dhātus, US notation)",
     ),
     VedaDictSpec(
         key="tb",
@@ -433,10 +442,13 @@ def load_padasvara_entries(babylon_path: str | Path) -> list[tuple[str, int, tup
     if len(lines) < 2 or lines[0].startswith("#"):
       continue
     body = "<br>".join(lines[1:])
-    parts = body.split("<br>")
-    head_part = parts[0].strip()
+    raw_parts = [p.strip() for p in body.split("<br>")]
+    parts = [p for p in raw_parts if not p.startswith(DERIVATION_PREFIX)]
+    if not parts:
+      continue
+    head_part = parts[0]
     if len(parts) >= 3:
-      loci_part = parts[-1]
+      loci_part = parts[-1] if _looks_like_loci_part(parts[-1]) else ""
     elif len(parts) == 2:
       loci_part = parts[1] if _looks_like_loci_part(parts[1]) else ""
     else:
@@ -449,6 +461,32 @@ def load_padasvara_entries(babylon_path: str | Path) -> list[tuple[str, int, tup
     loci = _clean_loci(loci_part)
     entries.append((form, freq, loci))
   return entries
+
+
+def load_padasvara_derivations(babylon_path: str | Path) -> dict[str, tuple[str, ...]]:
+  """Read unique svara derivations per ``sasvara_form`` from a padasvara Babylon file."""
+  text = Path(babylon_path).read_text(encoding="utf-8")
+  out: dict[str, list[str]] = defaultdict(list)
+  for block in text.split("\n\n"):
+    lines = block.splitlines()
+    if len(lines) < 2 or lines[0].startswith("#"):
+      continue
+    body = "<br>".join(lines[1:])
+    raw_parts = [p.strip() for p in body.split("<br>")]
+    if not raw_parts:
+      continue
+    m = re.match(r"^(.+?)\s*\((\d+)\)\s*$", raw_parts[0])
+    if not m:
+      continue
+    form = m.group(1).strip()
+    for p in raw_parts[1:]:
+      if p.startswith(DERIVATION_PREFIX):
+        payload = p[len(DERIVATION_PREFIX):].strip()
+        for seg in payload.split(" · "):
+          seg = seg.strip()
+          if seg and seg not in out[form]:
+            out[form].append(seg)
+  return {k: tuple(v) for k, v in out.items() if v}
 
 
 @dataclass(frozen=True)
@@ -1318,43 +1356,60 @@ def generate_prakrti_definitions(
     stem_meanings: dict[str, str] | None = None,
     dhatu_meanings: dict[str, str] | None = None,
     corpus_meanings=None,
+    form_derivations: dict[str, Sequence[str]] | None = None,
 ) -> tuple[list[Definition], list[Definition], dict[str, int]]:
   """Convert normalized padasvara entries into Devanagari and OPTITRANS Babylon ``Definition`` lists."""
-  normalized: list[tuple[NormalizedPada, int, tuple[str, ...]]] = []
+  normalized: list[tuple[NormalizedPada, int, tuple[str, ...], str]] = []
   dropped_normalize = 0
   for raw_form, freq, loci in raw_entries:
     npada = normalize_raw_form_to_us(raw_form, already_us=already_us)
     if npada is None:
       dropped_normalize += 1
       continue
-    normalized.append((_strip_enclitic_iva(npada), freq, loci))
+    normalized.append((_strip_enclitic_iva(npada), freq, loci, raw_form))
 
   if resolver is None:
     resolver = MorphResolver(vedaweb_prior=vedaweb_prior)
-  resolver.collect_corpus_support([(n, f) for n, f, _ in normalized])
+  resolver.collect_corpus_support([(n, f) for n, f, _, _ in normalized])
 
   # Nominal/Avyaya buckets:
   # stem_key (normalized bare) -> {sasvara_stem -> _StemVariantObs}
   nom_obs: dict[str, dict[str, _StemVariantObs]] = defaultdict(dict)
+  nom_derivs: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
   nom_unacc_only: dict[str, Counter[str]] = defaultdict(Counter)
   nom_unacc_loci: dict[str, list[str]] = defaultdict(list)
+  nom_unacc_derivs: dict[str, Counter[str]] = defaultdict(Counter)
   nom_extras: dict[str, set[str]] = defaultdict(set)
 
   # Dhātu buckets:
-  # dhatu_bare -> {us_form -> freq}, dhatu_bare -> loci
+  # dhatu_bare -> {us_form -> freq}, dhatu_bare -> loci, dhatu_bare -> derivations
   dhatu_forms: dict[str, Counter[str]] = defaultdict(Counter)
   dhatu_unacc_forms: dict[str, Counter[str]] = defaultdict(Counter)
   dhatu_loci: dict[str, list[str]] = defaultdict(list)
+  dhatu_derivs: dict[str, Counter[str]] = defaultdict(Counter)
+
+  def _lookup_form_derivs(npada: NormalizedPada, raw_form: str) -> Sequence[str]:
+    if not form_derivations:
+      return ()
+    return (
+        form_derivations.get(npada.us_form)
+        or form_derivations.get(raw_form)
+        or form_derivations.get(npada.us_form.replace("ँ", "ं"))
+        or ()
+    )
 
   pos_counts = Counter()
-  for npada, freq, loci in normalized:
+  for npada, freq, loci, raw_form in normalized:
     pos, stem_hyph, can_be_voc, only_voc = resolver.resolve_word(npada)
     pos_counts[pos] += 1
+    f_derivs = _lookup_form_derivs(npada, raw_form)
 
     if pos == "tinanta":
       dhatu_forms_bucket = dhatu_unacc_forms if npada.is_unaccented else dhatu_forms
       dhatu_forms_bucket[stem_hyph][npada.us_form] += freq
       dhatu_loci[stem_hyph].extend(loci)
+      for d in f_derivs:
+        dhatu_derivs[stem_hyph][d] += freq
       continue
 
     parts = npada.hyph_bare.split("-")
@@ -1374,6 +1429,8 @@ def generate_prakrti_definitions(
       # Sarvānudātta / unaccented token: do not let it add a fake unaccented stem over accented tokens
       nom_unacc_only[stem_group_key][stem_hyph] += freq
       nom_unacc_loci[stem_group_key].extend(loci)
+      for d in f_derivs:
+        nom_unacc_derivs[stem_group_key][d] += freq
       continue
 
     if pos == "avyaya":
@@ -1389,6 +1446,9 @@ def generate_prakrti_definitions(
     if slot is None:
       slot = _StemVariantObs()
       nom_obs[stem_group_key][sasvara_stem] = slot
+
+    for d in f_derivs:
+      nom_derivs[(stem_group_key, sasvara_stem)][d] += freq
 
     if only_voc:
       slot.onlyvoc_freq += freq
@@ -1470,14 +1530,20 @@ def generate_prakrti_definitions(
           stem_meanings=stem_meanings,
           corpus_meanings=corpus_meanings,
       )
-      if brief and loci_str:
-        meaning = f"{sas_stem}{tag} ({freq})<br>{brief}<br>{loci_str}"
-      elif brief:
-        meaning = f"{sas_stem}{tag} ({freq})<br>{brief}"
-      elif loci_str:
-        meaning = f"{sas_stem}{tag} ({freq})<br>{loci_str}"
-      else:
-        meaning = f"{sas_stem}{tag} ({freq})"
+      d_ctr = nom_derivs.get((key, sas_stem)) or (nom_unacc_derivs.get(key) if "अनुदात्त/अस्वरित" in tag else None)
+      deriv_line = ""
+      if d_ctr:
+        uniq_d = [d for d, _ in sorted(d_ctr.items(), key=lambda kv: (-kv[1], kv[0]))]
+        if uniq_d:
+          deriv_line = DERIVATION_PREFIX + " · ".join(uniq_d)
+      body_parts = [f"{sas_stem}{tag} ({freq})"]
+      if brief:
+        body_parts.append(brief)
+      if deriv_line:
+        body_parts.append(deriv_line)
+      if loci_str:
+        body_parts.append(loci_str)
+      meaning = "<br>".join(body_parts)
       defs_dev.append(Definition(headwords_tuple=hws_dev, meaning=meaning))
       defs_final.append(Definition(headwords_tuple=hws_final, meaning=meaning))
 
@@ -1499,12 +1565,21 @@ def generate_prakrti_definitions(
         dhatu_meanings=dhatu_meanings,
         corpus_meanings=corpus_meanings,
     )
+    dh_deriv_ctr = dhatu_derivs.get(dhatu)
+    dh_deriv_line = ""
+    if dh_deriv_ctr:
+      uniq_dd = [d for d, _ in sorted(dh_deriv_ctr.items(), key=lambda kv: (-kv[1], kv[0]))]
+      if uniq_dd:
+        dh_deriv_line = DERIVATION_PREFIX + " · ".join(uniq_dd)
+    body_parts = [f"{dhatu} [धातुः] ({total_freq})"]
     if dh_brief:
-      meaning = f"{dhatu} [धातुः] ({total_freq})<br>{dh_brief}<br>{forms_str}"
-    else:
-      meaning = f"{dhatu} [धातुः] ({total_freq})<br>{forms_str}"
+      body_parts.append(dh_brief)
+    body_parts.append(forms_str)
+    if dh_deriv_line:
+      body_parts.append(dh_deriv_line)
     if loci_str:
-      meaning += f"<br>{loci_str}"
+      body_parts.append(loci_str)
+    meaning = "<br>".join(body_parts)
 
     hws_dev = build_stem_headwords(dhatu, include_optitrans=False)
     hws_final = build_stem_headwords(dhatu, include_optitrans=True)
@@ -1541,6 +1616,7 @@ def build_single_prakrti_svara(
     vedaweb_prior = load_vedaweb_prior(VEDAWEB_RK_DIR)
   src_bab = os.path.join(primary_root, spec.source_name, f"{spec.source_name}.babylon")
   raw_entries = load_padasvara_entries(src_bab)
+  form_derivations = load_padasvara_derivations(src_bab)
   corpus_meanings = None
   is_default_dict_root = os.path.abspath(primary_root) == os.path.abspath(PRIMARY_KAVYA_ROOT)
   if include_meanings and (corpus_source_dir is not None or is_default_dict_root):
@@ -1557,6 +1633,7 @@ def build_single_prakrti_svara(
       already_us=spec.already_us,
       vedaweb_prior=vedaweb_prior,
       corpus_meanings=corpus_meanings,
+      form_derivations=form_derivations,
   )
 
   headers = {
@@ -1597,7 +1674,12 @@ def build_all_prakrti_svara(
 ) -> dict[str, dict[str, int]]:
   """Build all selected Vedic prakṛti-svara dictionaries sharing the Vedaweb prior cache."""
   vedaweb_prior = load_vedaweb_prior(VEDAWEB_RK_DIR)
-  selected = {k.lower() for k in keys} if keys else {s.key for s in VEDA_SPECS}
+  _key_aliases = {"sb-m": "sb"}
+  selected = (
+      {_key_aliases.get(k.lower(), k.lower()) for k in keys}
+      if keys
+      else {s.key for s in VEDA_SPECS}
+  )
   all_stats: dict[str, dict[str, int]] = {}
   for spec in VEDA_SPECS:
     if spec.key not in selected:

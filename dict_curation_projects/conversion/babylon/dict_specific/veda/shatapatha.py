@@ -161,6 +161,9 @@ def dump_all(
       "- Built by `dict_curation_projects.conversion.babylon.dict_specific.veda.shatapatha` "
       "from `पद-पाठः (यान्त्रिकः)` excluding entries with suggested corrections (`→`).\n"
   )
+  from .padasvara_common import collect_corpus_svara_derivations
+
+  derivations = collect_corpus_svara_derivations(corpus_key, source_dirs=(source_dir,))
   for dest_dir in dest_dirs:
     if os.path.isdir(os.path.dirname(dest_dir)):
       dump_padasvara_babylon(
@@ -171,6 +174,7 @@ def dump_all(
           citation_sep=", ",
           extra_headwords=extra_headwords,
           meanings=meanings,
+          derivations=derivations,
       )
       Path(os.path.join(dest_dir, "README.md")).write_text(readme_text, encoding="utf-8")
   return counts, skipped

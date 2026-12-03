@@ -346,6 +346,9 @@ def dump_all(
       len(extra_headwords),
       len(meanings or {}),
   )
+  from .padasvara_common import collect_corpus_svara_derivations
+
+  derivations = collect_corpus_svara_derivations("vs-m", source_dirs=(source_dir,))
   for dest_dir in dest_dirs:
     if os.path.isdir(os.path.dirname(dest_dir)):
       dump_padasvara_babylon(
@@ -356,6 +359,7 @@ def dump_all(
           citation_sep=", ",
           extra_headwords=extra_headwords,
           meanings=meanings,
+          derivations=derivations,
       )
       _write_readme(
           dest_dir,
@@ -393,6 +397,9 @@ def dump_kanva(
       len(extra_headwords),
       len(meanings or {}),
   )
+  from .padasvara_common import collect_corpus_svara_derivations
+
+  derivations = collect_corpus_svara_derivations("vs-k", source_dirs=(source_dir,), vishvasa_root=vishvasa_root)
   for dest_dir in dest_dirs:
     if os.path.isdir(os.path.dirname(dest_dir)):
       dump_padasvara_babylon(
@@ -403,6 +410,7 @@ def dump_kanva(
           citation_sep=", ",
           extra_headwords=extra_headwords,
           meanings=meanings,
+          derivations=derivations,
       )
       _write_readme(
           dest_dir,

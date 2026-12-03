@@ -307,7 +307,7 @@ def test_validate_veda_babylon_schema_and_citations(tmp_path):
       encoding="utf-8",
   )
   stats = padasvara_common.validate_veda_babylon_dir(d)
-  assert stats == {"entries": 3, "with_meaning": 2, "bad_format": 0, "uncited": 0, "final_files": 0}
+  assert stats == {"entries": 3, "with_meaning": 2, "with_derivation": 0, "bad_format": 0, "uncited": 0, "final_files": 0}
 
   # Uncited segment fails citation check, extra <br> fails schema, leftover .babylon_final is counted.
   (d / "kyv-test-pada-svara.babylon_final").write_text("stale", encoding="utf-8")
@@ -394,11 +394,17 @@ def test_validate_stardict_dictzip(tmp_path):
   installed_root = Path("/media/vvasuki/vData/dicts/stardict/indic-dict/stardict-sanskrit-kAvya")
   if not installed_root.is_dir():
     pytest.skip("Local installed StarDict kAvya directory not present")
+  checked = 0
   for name in padasvara_common.VEDA_SVARA_DICT_NAMES:
-    res = padasvara_common.validate_stardict_dictzip(installed_root / name)
+    d_installed = installed_root / name
+    if not d_installed.is_dir():
+      continue
+    res = padasvara_common.validate_stardict_dictzip(d_installed)
     assert res["idx_entries"] > 0, name
     assert res["bad_chunks"] == 0, f"{name}: {res}"
     assert res["bad_entries"] == 0, f"{name}: {res}"
+    checked += 1
+  assert checked >= 21
 
 
 def test_build_single_prakrti_svara_loads_vedaweb_prior_by_default(tmp_path, monkeypatch):

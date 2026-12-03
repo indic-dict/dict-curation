@@ -587,6 +587,192 @@ def assert_writable_dict_dest(dest_path: str) -> None:
       )
 
 
+DERIVATION_PREFIX = "<i>व्युत्पत्तिः:</i> "
+
+_VYUT_BLOCK_RE = re.compile(
+    r"<details[^>]*>\s*<summary>\s*(स्वर-व्युत्पत्तिः[^<]*|पद-पाठः\s*\(यान्त्रिकः[^<]*)\s*</summary>(.*?)</details>",
+    re.S,
+)
+_CORPUS_TAG_STRIP_RE = re.compile(
+    r",?\s*\*(?:TS|RV|TB|TK|AV|SB-M|SB-K|ŚB|VS-M|VS-K|VS|KS|MS|MW|AV-P|TA|EK)\*(?:-[0-9]+(?:/[0-9]+)?|\s+[०-९0-9.\-]+\s+[^\s,;)]+)?"
+)
+_SUTRA_MARKER_RE = re.compile(r"(?:पा[॰०]|फि[॰०]|उणा(?:दि)?[॰०]|वा[॰०])")
+_JS_INCLUDE_URL_RE = re.compile(r"""<div[^>]+class=["']js_include["'][^>]+url=["']([^"']+)["']""", re.I)
+
+# Canonical corpus key -> (content_or_static_dirs, preferred_vyut_qualifiers)
+_CORPUS_DERIV_SOURCES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "rv": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH_Rk/static/shAkalam/saMhitA/sarvASh_TIkAH",),
+        ("स्वर-व्युत्पत्तिः",),
+    ),
+    "av": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH/content/atharva/shaunakam/rUDha-saMhitA/sarva-prastutiH",),
+        ("स्वर-व्युत्पत्तिः - शौनकः", "स्वर-व्युत्पत्तिः"),
+    ),
+    "ts": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH_yajuH/content/taittirIyam/sArasvata-vibhAgaH/saMhitA/sarva-prastutiH",),
+        ("स्वर-व्युत्पत्तिः - तैत्तिरीयः", "स्वर-व्युत्पत्तिः"),
+    ),
+    "vs-m": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH_yajuH/content/vAjasaneyam/mAdhyandinam/saMhitA/sarva-prastutiH",),
+        ("स्वर-व्युत्पत्तिः - दयानन्दादि", "स्वर-व्युत्पत्तिः"),
+    ),
+    "vs-k": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH_yajuH/content/vAjasaneyam/kANvam/saMhitA/sarva-prastutiH",),
+        ("स्वर-व्युत्पत्तिः - काण्वः", "स्वर-व्युत्पत्तिः - दयानन्दादि", "स्वर-व्युत्पत्तिः"),
+    ),
+    "tb": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH_yajuH/content/taittirIyam/sArasvata-vibhAgaH/brAhmaNam/sarva-prastutiH",),
+        ("स्वर-व्युत्पत्तिः", "पद-पाठः (यान्त्रिकः"),
+    ),
+    "tk": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH_yajuH/content/taittirIyam/sArasvata-vibhAgaH/kAThakam/sarva-prastutiH",),
+        ("स्वर-व्युत्पत्तिः", "पद-पाठः (यान्त्रिकः"),
+    ),
+    "ms": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH_yajuH/content/maitrAyaNIyam/saMhitA/sarva-prastutiH",),
+        ("स्वर-व्युत्पत्तिः", "पद-पाठः (यान्त्रिकः"),
+    ),
+    "ks": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH_yajuH/content/kAThakam/kaTha-kapiShTalAH/saMhitA/sarva-prastutiH",),
+        ("स्वर-व्युत्पत्तिः", "पद-पाठः (यान्त्रिकः"),
+    ),
+    "sb-m": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH_yajuH/content/vAjasaneyam/mAdhyandinam/shatapatha-brAhmaNam/sarva-prastutiH",),
+        ("स्वर-व्युत्पत्तिः", "पद-पाठः (यान्त्रिकः"),
+    ),
+    "sb-k": (
+        ("/home/vvasuki/gitland/vishvAsa/vedAH_yajuH/content/vAjasaneyam/kANvam/shatapatha-brAhmaNam/sarva-prastutiH",),
+        ("स्वर-व्युत्पत्तिः", "पद-पाठः (यान्त्रिकः"),
+    ),
+}
+
+
+def clean_svara_derivation_note(raw_note: str) -> str:
+  """Normalize a single parenthetical svara derivation note, stripping corpus tags and noise."""
+  s = raw_note.strip()
+  if not s or any(bad in s for bad in ("→", "[[", "??", "!!", "+++", "<", ">")):
+    return ""
+  s = _CORPUS_TAG_STRIP_RE.sub("", s)
+  # Strip trailing commentator attribution or editorial glosses without sūtras
+  parts_out: list[str] = []
+  for seg in s.split(";"):
+    seg = re.sub(r"[—–]\s*(?:भास्कर|सायण|हरदत्त|भट्टभास्कर|रङ्गरामानुज|शङ्कर)[^,;]*$", "", seg).strip(" ,;।")
+    seg = re.sub(r"\s{2,}", " ", seg).strip(" ,;।")
+    if not seg:
+      continue
+    if not _SUTRA_MARKER_RE.search(seg):
+      continue
+    if any(skip in seg for skip in ("मूले ", "अनेकोदात्त", "स्वरव्यत्यय", "Non-differing", "मूल-पाठः")):
+      continue
+    seg = seg.replace("पा०", "पा॰").replace("फि०", "फि॰").replace("उणा०", "उणा॰").replace("वा०", "वा॰")
+    parts_out.append(seg)
+  cleaned = "; ".join(dict.fromkeys(parts_out))
+  if not cleaned or len(cleaned) > 150:
+    return ""
+  return cleaned
+
+
+def extract_svara_derivations_from_text(
+    text: str,
+    *,
+    allowed_prefixes: Sequence[str] | None = None,
+) -> list[tuple[str, str]]:
+  """Extract ``(us_pada, cleaned_derivation)`` pairs from ``स्वर-व्युत्पत्तिः`` and mechanical blocks."""
+  out: list[tuple[str, str]] = []
+  for m in _VYUT_BLOCK_RE.finditer(text):
+    summ = m.group(1).strip()
+    if allowed_prefixes is not None:
+      if not any(summ == ap or summ.startswith(ap) for ap in allowed_prefixes):
+        continue
+    body = m.group(2)
+    for line in body.splitlines():
+      ln = line.strip()
+      if not ln.startswith("- ") or "→" in ln or "[[" in ln:
+        continue
+      rest = ln[2:].strip()
+      if "(" not in rest or not rest.endswith(")"):
+        continue
+      lparen = rest.find("(")
+      pada = rest[:lparen].strip()
+      note = rest[lparen + 1 : -1].strip()
+      if not pada or not note or any(c in pada for c in "*[]?!="):
+        continue
+      if "\u0951" in pada or "\u0952" in pada or "\u1cd6" in pada:
+        continue
+      pada = pada.replace("\u200d", "").replace("\u200c", "").replace("ᳫँ", "ँ").replace("ᳫं", "ं").strip("।॥, ;:")
+      if not pada or not _is_devanagari(pada):
+        continue
+      cleaned = clean_svara_derivation_note(note)
+      if cleaned:
+        out.append((pada, cleaned))
+  return out
+
+
+def collect_corpus_svara_derivations(
+    corpus_key: str,
+    *,
+    source_dirs: Sequence[str] | None = None,
+    vishvasa_root: str = "/home/vvasuki/gitland/vishvAsa",
+) -> dict[str, list[str]]:
+  """Collect all unique grammatical svara derivations per US-accented pada for ``corpus_key``.
+
+  Follows ``js_include`` URLs (caching parsed static files in memory) so shared RV/AV/TS/VS-M
+  mantras contribute their verified derivations cleanly to every recension's dictionary.
+  """
+  from doc_curation.md.content_processor.include.seeker import resolve_include_file_path
+
+  key = corpus_key.lower()
+  if key == "sb":
+    key = "sb-m"
+  default_dirs, allowed_prefixes = _CORPUS_DERIV_SOURCES.get(
+      key, ((), ("स्वर-व्युत्पत्तिः", "पद-पाठः (यान्त्रिकः"))
+  )
+  scan_dirs = tuple(source_dirs) if source_dirs is not None else default_dirs
+  counts_by_pada: dict[str, Counter[str]] = defaultdict(Counter)
+  static_cache: dict[str, list[tuple[str, str]]] = {}
+
+  def _ingest(pairs: Sequence[tuple[str, str]]) -> None:
+    for pada, deriv in pairs:
+      counts_by_pada[pada][deriv] += 1
+      # Also index anusvāra / non-hyphenated alias when present
+      if "ँ" in pada:
+        counts_by_pada[pada.replace("ँ", "ं")][deriv] += 1
+
+  for d_str in scan_dirs:
+    root = Path(d_str)
+    if not root.is_dir():
+      continue
+    for fp in sorted(root.rglob("*.md")):
+      if not fp.is_file() or fp.name in ("_index.md", "file_list.md"):
+        continue
+      txt = fp.read_text(encoding="utf-8")
+      if "स्वर-व्युत्पत्तिः" in txt or "यान्त्रिकः" in txt:
+        _ingest(extract_svara_derivations_from_text(txt, allowed_prefixes=allowed_prefixes))
+      if "js_include" in txt:
+        for m_inc in _JS_INCLUDE_URL_RE.finditer(txt):
+          url = m_inc.group(1)
+          if not url.startswith("/vedAH"):
+            continue
+          resolved = resolve_include_file_path(url=url, hugo_base_dir=vishvasa_root, current_file_path=str(fp))
+          if not resolved or not os.path.isfile(resolved):
+            continue
+          cached = static_cache.get(resolved)
+          if cached is None:
+            stxt = Path(resolved).read_text(encoding="utf-8")
+            cached = extract_svara_derivations_from_text(stxt, allowed_prefixes=allowed_prefixes)
+            static_cache[resolved] = cached
+          if cached:
+            _ingest(cached)
+
+  out: dict[str, list[str]] = {}
+  for pada, ctr in counts_by_pada.items():
+    # Sort unique derivations by descending frequency, then alphabetically
+    out[pada] = [d for d, _ in sorted(ctr.items(), key=lambda kv: (-kv[1], kv[0]))]
+  logging.info("Collected svara derivations for %d unique %s padas", len(out), key.upper())
+  return out
+
+
 def dump_padasvara_babylon(
     counts: dict[str, int],
     loci: dict[str, list[str]],
@@ -597,6 +783,7 @@ def dump_padasvara_babylon(
     max_citations: int | None = None,
     extra_headwords: dict[str, set[str] | list[str] | tuple[str, ...]] | None = None,
     meanings: dict[str, str] | None = None,
+    derivations: dict[str, Sequence[str]] | None = None,
 ) -> tuple[str, str | None]:
   """Write ``<name>.babylon`` (and optionally ``<name>.babylon_final``) with frequencies.
 
@@ -636,14 +823,24 @@ def dump_padasvara_babylon(
         raw_brief = meanings.get(sasvara_word, "")
         if raw_brief:
           brief = " ".join(raw_brief.replace("<br>", " ").splitlines()).strip()
-      if brief and shown:
-        meaning = f"{sasvara_word} ({freq})<br>{brief}<br>{shown}"
-      elif brief:
-        meaning = f"{sasvara_word} ({freq})<br>{brief}"
-      elif shown:
-        meaning = f"{sasvara_word} ({freq})<br>{shown}"
-      else:
-        meaning = f"{sasvara_word} ({freq})"
+      deriv_line = ""
+      if derivations:
+        raw_derivs = (
+            derivations.get(sasvara_word)
+            or derivations.get(sasvara_word.replace("ँ", "ं"))
+            or ()
+        )
+        uniq_d = list(dict.fromkeys(d.strip() for d in raw_derivs if d and d.strip()))
+        if uniq_d:
+          deriv_line = DERIVATION_PREFIX + " · ".join(uniq_d)
+      body_parts = [f"{sasvara_word} ({freq})"]
+      if brief:
+        body_parts.append(brief)
+      if deriv_line:
+        body_parts.append(deriv_line)
+      if shown:
+        body_parts.append(shown)
+      meaning = "<br>".join(body_parts)
       defs_dev.append(Definition(headwords_tuple=hws_dev, meaning=meaning))
       if write_final:
         defs_final.append(Definition(headwords_tuple=hws_final, meaning=meaning))
@@ -683,6 +880,7 @@ VEDA_SVARA_DICT_NAMES: tuple[str, ...] = (
     "rv-padasvara-dev",
     "rv-prakRti-svara-dev",
     "syv-sb-k-pada-svara",
+    "syv-sb-k-prakRti-svara",
     "syv-sb-m-pada-svara",
     "syv-sb-m-prakRti-svara",
     "syv-vs-k-padasvara",
@@ -699,9 +897,9 @@ _LOCI_ONLY_RE = re.compile(rf"^{_LOCUS_TOKEN_RE}(?:\s*,\s*{_LOCUS_TOKEN_RE})*$")
 def validate_veda_babylon_text(text: str) -> dict[str, int]:
   """Validate Babylon schema and citation invariants on a Vedic svara ``.babylon`` string.
 
-  Returns counts for ``entries``, ``with_meaning``, ``bad_format``, and ``uncited``.
+  Returns counts for ``entries``, ``with_meaning``, ``with_derivation``, ``bad_format``, and ``uncited``.
   """
-  stats = {"entries": 0, "with_meaning": 0, "bad_format": 0, "uncited": 0}
+  stats = {"entries": 0, "with_meaning": 0, "with_derivation": 0, "bad_format": 0, "uncited": 0}
   blocks = [b for b in text.strip().split("\n\n") if b.strip()]
   for blk in blocks:
     lines = blk.splitlines()
@@ -711,8 +909,21 @@ def validate_veda_babylon_text(text: str) -> dict[str, int]:
     if len(lines) != 2 or not lines[0].strip() or not lines[1].strip():
       stats["bad_format"] += 1
       continue
-    parts = [p.strip() for p in lines[1].split("<br>")]
-    is_dhatu = "[धातुः]" in parts[0]
+    raw_parts = [p.strip() for p in lines[1].split("<br>")]
+    is_dhatu = "[धातुः]" in raw_parts[0]
+    parts: list[str] = []
+    deriv_parts: list[str] = []
+    for p in raw_parts:
+      if p.startswith(DERIVATION_PREFIX):
+        deriv_parts.append(p[len(DERIVATION_PREFIX):].strip())
+      else:
+        parts.append(p)
+    if len(deriv_parts) > 1 or any(not d for d in deriv_parts):
+      stats["bad_format"] += 1
+      continue
+    if deriv_parts:
+      stats["with_derivation"] += 1
+
     meaning_str: str | None = None
     if is_dhatu:
       if len(parts) not in (3, 4):
