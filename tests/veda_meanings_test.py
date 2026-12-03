@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import os
 
 from doc_curation.sanskrit.accent import shatapatha_solver as _ss
 import pytest
@@ -264,7 +265,9 @@ He leads the shining god.
 
   pada_bab = (pada_dest / "kyv-tb-pada-svara.babylon").read_text(encoding="utf-8")
   assert "(विश्वासः 1.1)" in pada_bab
-  assert "(Keith 1.1)" in pada_bab
+  has_sa_en = os.path.isdir(vedic_meanings._SA_EN_DIR)
+  if has_sa_en:
+    assert "(Keith 1.1)" in pada_bab
 
   spec = next(s for s in prakrti_svara.VEDA_SPECS if s.key == "tb")
   prakrti_svara.build_single_prakrti_svara(
@@ -279,11 +282,15 @@ He leads the shining god.
   prak_bab = (out_root / spec.dest_name / f"{spec.dest_name}.babylon").read_text(encoding="utf-8")
   if _ss.get_vidyut_kosha() is not None:
     assert "नी [धातुः]" in prak_bab
-    assert "lead" in prak_bab.lower() or "leads" in prak_bab.lower()
+    if has_sa_en:
+      assert "lead" in prak_bab.lower() or "leads" in prak_bab.lower()
   else:
     assert "नयति" in prak_bab
-  assert "(Keith 1.1)" in prak_bab
-  assert "god" in prak_bab.lower() or "shining" in prak_bab.lower()
+  if has_sa_en:
+    assert "(Keith 1.1)" in prak_bab
+    assert "god" in prak_bab.lower() or "shining" in prak_bab.lower()
+  else:
+    assert "देव" in prak_bab
 
 
 def test_kosha_none_fallback_never_raises(monkeypatch):
