@@ -693,6 +693,9 @@ def _morph_info(
         kosha = ss.get_vidyut_kosha()
         slp = ss._deva_to_slp(deva_w)
     except Exception:
+        kosha = None
+        slp = ""
+    if kosha is None:
         res = (frozenset(), frozenset(), frozenset(), False, ())
         _MORPH_CACHE[deva_w] = res
         return res
@@ -2045,6 +2048,8 @@ def _lemmatize_sa_for_stem(sa_gloss: str) -> str:
         kosha = ss.get_vidyut_kosha()
         slp = ss._deva_to_slp(b)
     except Exception:
+        return ""
+    if kosha is None:
         return ""
     cands = [slp]
     if slp.endswith("H"):

@@ -55,7 +55,7 @@ def set_html_headers(headers=None):
 def get_default_headers(file_path):
   from dict_curation.babylon import language
   headers = {}
-  headers["bookname"] = headers.get("bookname", regex.sub("\.babylon.*", "", os.path.basename(file_path)))
+  headers["bookname"] = headers.get("bookname", regex.sub(r"\.babylon.*", "", os.path.basename(file_path)))
   headers["bookname"] = f"{headers['bookname']} {language.get_language_pair_string(file_path=file_path)}"
   set_html_headers(headers=headers)
   return headers

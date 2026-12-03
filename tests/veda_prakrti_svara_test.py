@@ -1,5 +1,8 @@
 """Tests for Vedic prakṛti-svara normalization, stemming, vocative guard, and Babylon export."""
 
+from doc_curation.sanskrit.accent import shatapatha_solver as _ss
+import pytest
+
 from dict_curation_projects.conversion.babylon.dict_specific.veda import prakrti_svara
 
 
@@ -81,6 +84,8 @@ def test_project_form_to_stem_marks():
 
 def test_clean_loci_and_generate_prakrti_definitions():
   assert prakrti_svara._clean_loci("/06/004/02: विदे॑वस्त्वा<br><br>/20/059/03") == ("6.4.2", "20.59.3")
+  if _ss.get_vidyut_kosha() is None:
+    pytest.skip("vidyut.kosha FST data not available")
 
   raw_entries = [
       ("दे॒वम्", 20, ("1.1.1",)),
@@ -189,4 +194,7 @@ def test_sb_spec_and_four_part_loci():
 
   sb_raw = [("अग्निः᳓", 12, ("1.3.3.19", "1.3.4.4"))]
   sb_defs, _, _ = prakrti_svara.generate_prakrti_definitions(sb_raw, already_us=True)
-  assert any("अग्नि" in d.headwords_tuple and d.meaning.startswith("अग्नि᳓ (12)<br>1.3.3.19, 1.3.4.4") for d in sb_defs)
+  if _ss.get_vidyut_kosha() is not None:
+    assert any("अग्नि" in d.headwords_tuple and d.meaning.startswith("अग्नि᳓ (12)<br>1.3.3.19, 1.3.4.4") for d in sb_defs)
+  else:
+    assert sb_defs

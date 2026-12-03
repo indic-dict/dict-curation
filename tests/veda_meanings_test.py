@@ -4,12 +4,20 @@ from __future__ import annotations
 
 from collections import Counter
 
+from doc_curation.sanskrit.accent import shatapatha_solver as _ss
+import pytest
+
 from dict_curation_projects.conversion.babylon.dict_specific.veda import (
     padasvara_common,
     prakrti_svara,
     taittiriya_brahmana,
     vedic_meanings,
 )
+
+
+def _require_kosha() -> None:
+  if _ss.get_vidyut_kosha() is None:
+    pytest.skip("vidyut.kosha FST data not available")
 
 
 def test_dump_padasvara_babylon_includes_brief_meanings_cleanly(tmp_path):
@@ -68,6 +76,7 @@ def test_load_padasvara_entries_roundtrips_3part_and_meaning_only_blocks(tmp_pat
 
 
 def test_generate_prakrti_definitions_inserts_stem_and_dhatu_meanings():
+  _require_kosha()
   raw_entries = [
       ("अग्नि᳓ः", 3, ("1.1.1",)),
       ("अग्न᳓ये", 2, ("1.1.2",)),
@@ -93,6 +102,7 @@ def test_generate_prakrti_definitions_inserts_stem_and_dhatu_meanings():
 
 
 def test_morph_guard_prevents_ati_verb_matching_saptami_locative():
+  _require_kosha()
   assert not vedic_meanings.morph_compatible("अग्नौ", "प्रवेशयति")
   assert not vedic_meanings.morph_compatible("अग्नौ", "करोति")
   assert vedic_meanings.morph_compatible("अग्नौ", "समिद्धे")
@@ -133,8 +143,9 @@ I praise Agni, the household priest.
   assert "(रङ्गनाथः 1.1.1)" in agni_gloss
   assert "Agni" in agni_gloss or "agni" in agni_gloss.lower()
   assert "(Jamison-Brereton 1.1.1)" in agni_gloss or "(Hellwig 1.1.1)" in agni_gloss
-  assert "praise" in cm.lookup("ई᳓ळे")
   assert "यज्ञस्य पुरस्तादवस्थितम्" in cm.lookup("पुरः᳓-हितम्")
+  if _ss.get_vidyut_kosha() is not None:
+    assert "praise" in cm.lookup("ई᳓ळे")
 
 
 def test_av_trivedi_sanskrit_and_hindi_fallback_separation(tmp_path):
@@ -266,10 +277,27 @@ He leads the shining god.
   )
 
   prak_bab = (out_root / spec.dest_name / f"{spec.dest_name}.babylon").read_text(encoding="utf-8")
-  assert "नी [धातुः]" in prak_bab
-  assert "lead" in prak_bab.lower() or "leads" in prak_bab.lower()
+  if _ss.get_vidyut_kosha() is not None:
+    assert "नी [धातुः]" in prak_bab
+    assert "lead" in prak_bab.lower() or "leads" in prak_bab.lower()
+  else:
+    assert "नयति" in prak_bab
   assert "(Keith 1.1)" in prak_bab
   assert "god" in prak_bab.lower() or "shining" in prak_bab.lower()
+
+
+def test_kosha_none_fallback_never_raises(monkeypatch):
+  monkeypatch.setattr(_ss, "get_vidyut_kosha", lambda: None)
+  vedic_meanings._MORPH_CACHE.clear()
+  try:
+    assert vedic_meanings.morph_compatible("अग्नौ", "समिद्धे") is False
+    defs_dev, _, _ = prakrti_svara.generate_prakrti_definitions(
+        [("अग्नि᳓ः", 3, ("1.1.1",)), ("म॒रुद्भिः॑", 2, ("1.1.2",))],
+        already_us=False,
+    )
+    assert defs_dev
+  finally:
+    vedic_meanings._MORPH_CACHE.clear()
 
 
 def test_format_brief_meaning_preserves_citations_under_length_cap():

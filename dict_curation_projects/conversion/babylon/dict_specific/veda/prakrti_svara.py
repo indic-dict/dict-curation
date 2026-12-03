@@ -691,8 +691,10 @@ class SurfaceCandidate:
   stem_slp: str
 
 
-def _peel_upasarga_tinanta(slp: str, kosha: Kosha) -> str | None:
+def _peel_upasarga_tinanta(slp: str, kosha: Kosha | None) -> str | None:
   """Peel a leading Sanskrit upasarga on an unmatched fused finite verb and return dhātu SLP1."""
+  if kosha is None:
+    return None
   prefixes = (
       "prati", "pari", "anu", "aBi", "aDi", "api", "ati", "apa", "ava", "upa",
       "pra", "parA", "sam", "nir", "dur", "vi", "ni", "ut", "A",
@@ -749,25 +751,26 @@ def _sup_padanta_to_stems(padanta_deva: str, kosha: Kosha) -> list[SurfaceCandid
   # Verify against Kosha by testing stem+BiH / stem+am / stem+e / stem+aH
   slp_base = ss._deva_to_slp(lookup)
   verified: list[SurfaceCandidate] = []
-  for rc in raw_cands:
-    rc_slp = ss._deva_to_slp(rc)
-    # Test inflected form matching stem
-    probes = [
-        rc_slp + "BiH", rc_slp + "am", rc_slp + "aH", rc_slp + "i", rc_slp + "su",
-        slp_base + "BiH",
-    ]
-    for pb in probes:
-      for v in _slp_variants(pb):
-        for e in kosha.get(v):
-          if isinstance(e, PadaEntry.Subanta) and isinstance(e.pratipadika_entry, PratipadikaEntry.Basic):
-            pe_txt = e.pratipadika_entry.pratipadika.text
-            # Check pe_txt matches rc_slp closely
-            if pe_txt == rc_slp or (len(rc_slp) >= 2 and pe_txt.startswith(rc_slp[:-1])):
-              st_deva = sanscript.transliterate(pe_txt, sanscript.SLP1, sanscript.DEVANAGARI)
-              # Restore candrabindu if padanta had ँ
-              st_deva = _restore_candrabindu(padanta_deva, st_deva)
-              verified.append(SurfaceCandidate("nominal", st_deva, 85, False, False, pe_txt))
-              return verified
+  if kosha is not None:
+    for rc in raw_cands:
+      rc_slp = ss._deva_to_slp(rc)
+      # Test inflected form matching stem
+      probes = [
+          rc_slp + "BiH", rc_slp + "am", rc_slp + "aH", rc_slp + "i", rc_slp + "su",
+          slp_base + "BiH",
+      ]
+      for pb in probes:
+        for v in _slp_variants(pb):
+          for e in kosha.get(v):
+            if isinstance(e, PadaEntry.Subanta) and isinstance(e.pratipadika_entry, PratipadikaEntry.Basic):
+              pe_txt = e.pratipadika_entry.pratipadika.text
+              # Check pe_txt matches rc_slp closely
+              if pe_txt == rc_slp or (len(rc_slp) >= 2 and pe_txt.startswith(rc_slp[:-1])):
+                st_deva = sanscript.transliterate(pe_txt, sanscript.SLP1, sanscript.DEVANAGARI)
+                # Restore candrabindu if padanta had ँ
+                st_deva = _restore_candrabindu(padanta_deva, st_deva)
+                verified.append(SurfaceCandidate("nominal", st_deva, 85, False, False, pe_txt))
+                return verified
 
   # Fallback: use reconstructed canonical consonant/vowel stem (e.g. अङ्गिरस् from अङ्गिरः, मुच् from मुक्)
   chosen = raw_cands[0]
@@ -930,6 +933,8 @@ class MorphResolver:
     return cands
 
   def _query_kosha_entries(self, probes: list[str]) -> list:
+    if self.kosha is None:
+      return []
     out: list = []
     for p in probes:
       res = list(self.kosha.get(p))
