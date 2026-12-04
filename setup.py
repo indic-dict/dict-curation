@@ -45,7 +45,7 @@ setup(
     # Versions should comply with PEP440.  For a discussion on single-sourcing
     # the version across setup.py and the project code, see
     # https://packaging.python.org/en/latest/single_source_version.html
-    version='0.0.3',
+    version='0.0.4',
 
     description='A package for curating dictionaries (esp in babylon and stardict formats).',
     long_description=long_description,
@@ -124,9 +124,10 @@ setup(
     # To provide executable scripts, use entry points in preference to the
     # "scripts" keyword. Entry points provide cross-platform support and allow
     # pip to create the appropriate form of executable for the target platform.
-    # entry_points={
-    #     'console_scripts': [
-    #         'sample=sample:main',
-    #     ],
-    # },
+    entry_points={
+        'console_scripts': [
+            'dict-tools=dict_curation.stardict.cli:main',
+            'dict-curation=dict_curation.stardict.cli:main',
+        ],
+    },
 )
