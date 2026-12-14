@@ -133,16 +133,18 @@ fn read_text_with_timeouts(url: &str, timeout_secs: u64) -> Result<String> {
         .map_err(|_| DictCurationError::InvalidInput(format!("Invalid file URL: {url}")))?;
       return Ok(fs::read_to_string(local_path)?);
     }
-    let agent = ureq::AgentBuilder::new()
-      .timeout(Duration::from_secs(timeout_secs))
-      .build();
-    let resp = agent
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+      .timeout_global(Some(Duration::from_secs(timeout_secs)))
+      .build()
+      .into();
+    let mut resp = agent
       .get(url)
-      .set("User-Agent", "dict-curation/1.0")
+      .header("User-Agent", "dict-curation/1.0")
       .call()
       .map_err(|e| DictCurationError::Http(e.to_string()))?;
     return resp
-      .into_string()
+      .body_mut()
+      .read_to_string()
       .map_err(|e| DictCurationError::Http(e.to_string()));
   }
   Ok(fs::read_to_string(url)?)
@@ -183,15 +185,16 @@ pub fn download_to_file(url: &str, dest_path: &Path, timeout_secs: u64) -> Resul
       fs::copy(local_path, dest_path)?;
       return Ok(());
     }
-    let agent = ureq::AgentBuilder::new()
-      .timeout(Duration::from_secs(timeout_secs))
-      .build();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+      .timeout_global(Some(Duration::from_secs(timeout_secs)))
+      .build()
+      .into();
     let resp = agent
       .get(url)
-      .set("User-Agent", "dict-curation/1.0")
+      .header("User-Agent", "dict-curation/1.0")
       .call()
       .map_err(|e| DictCurationError::Http(e.to_string()))?;
-    let mut reader = resp.into_reader();
+    let mut reader = resp.into_body().into_reader();
     let mut fout = File::create(dest_path)?;
     io::copy(&mut reader, &mut fout)?;
     return Ok(());

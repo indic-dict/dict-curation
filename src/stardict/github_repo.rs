@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::Read;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -99,21 +98,27 @@ impl GithubRepo {
   }
 
   fn agent(&self) -> ureq::Agent {
-    ureq::AgentBuilder::new()
-      .timeout(Duration::from_secs(self.timeout_secs))
+    ureq::Agent::config_builder()
+      .timeout_global(Some(Duration::from_secs(self.timeout_secs)))
+      .http_status_as_error(false)
       .build()
+      .into()
   }
 
-  fn apply_headers(&self, mut req: ureq::Request, content_type: Option<&str>) -> ureq::Request {
+  fn apply_headers<B>(
+    &self,
+    mut req: ureq::RequestBuilder<B>,
+    content_type: Option<&str>,
+  ) -> ureq::RequestBuilder<B> {
     req = req
-      .set("Accept", "application/vnd.github+json")
-      .set("X-GitHub-Api-Version", "2022-11-28")
-      .set("User-Agent", "dict-curation/1.0");
+      .header("Accept", "application/vnd.github+json")
+      .header("X-GitHub-Api-Version", "2022-11-28")
+      .header("User-Agent", "dict-curation/1.0");
     if let Some(ref tok) = self.github_token {
-      req = req.set("Authorization", &format!("Bearer {tok}"));
+      req = req.header("Authorization", &format!("Bearer {tok}"));
     }
     if let Some(ct) = content_type {
-      req = req.set("Content-Type", ct);
+      req = req.header("Content-Type", ct);
     }
     req
   }
@@ -126,25 +131,33 @@ impl GithubRepo {
     content_type: &str,
   ) -> Result<(u16, String)> {
     let agent = self.agent();
-    let req = self.apply_headers(
-      agent.request(method, url),
-      body.map(|_| content_type),
-    );
-    let resp_res = match body {
-      Some(b) => req.send_bytes(b),
-      None => req.call(),
+    let resp_res = match (method, body) {
+      ("GET", None) => self.apply_headers(agent.get(url), None).call(),
+      ("DELETE", None) => self.apply_headers(agent.delete(url), None).call(),
+      ("HEAD", None) => self.apply_headers(agent.head(url), None).call(),
+      ("POST", Some(b)) => self
+        .apply_headers(agent.post(url), Some(content_type))
+        .send(b),
+      ("POST", None) => self.apply_headers(agent.post(url), None).send_empty(),
+      ("PUT", Some(b)) => self
+        .apply_headers(agent.put(url), Some(content_type))
+        .send(b),
+      ("PATCH", Some(b)) => self
+        .apply_headers(agent.patch(url), Some(content_type))
+        .send(b),
+      _ => {
+        return Err(DictCurationError::InvalidInput(format!(
+          "Unsupported HTTP method/body combination: {method}"
+        )));
+      }
     };
     match resp_res {
-      Ok(resp) => {
-        let status = resp.status();
-        let text = resp.into_string().unwrap_or_default();
+      Ok(mut resp) => {
+        let status = resp.status().as_u16();
+        let text = resp.body_mut().read_to_string().unwrap_or_default();
         Ok((status, text))
       }
-      Err(ureq::Error::Status(code, resp)) => {
-        let text = resp.into_string().unwrap_or_default();
-        Ok((code, text))
-      }
-      Err(ureq::Error::Transport(e)) => Err(DictCurationError::Http(e.to_string())),
+      Err(e) => Err(DictCurationError::Http(e.to_string())),
     }
   }
 
@@ -159,19 +172,14 @@ impl GithubRepo {
     let agent = self.agent();
     let req = self
       .apply_headers(agent.post(url), Some(content_type))
-      .set("Content-Length", &file_size.to_string());
-    match req.send(file) {
-      Ok(resp) => {
-        let status = resp.status();
-        let mut body = String::new();
-        let _ = resp.into_reader().read_to_string(&mut body);
+      .header("Content-Length", &file_size.to_string());
+    match req.send(ureq::SendBody::from_owned_reader(file)) {
+      Ok(mut resp) => {
+        let status = resp.status().as_u16();
+        let body = resp.body_mut().read_to_string().unwrap_or_default();
         Ok((status, body))
       }
-      Err(ureq::Error::Status(code, resp)) => {
-        let body = resp.into_string().unwrap_or_default();
-        Ok((code, body))
-      }
-      Err(ureq::Error::Transport(e)) => Err(DictCurationError::Http(e.to_string())),
+      Err(e) => Err(DictCurationError::Http(e.to_string())),
     }
   }
 

@@ -27,7 +27,7 @@ members = ["python"]
 chrono = "0.4"
 clap = { version = "4", features = ["derive"] }
 csv = "1"
-curation_utils = "0.2"
+curation_utils = "0.2.2"
 flate2 = "1"
 glob = "0.3"
 indexmap = "2"
@@ -39,7 +39,7 @@ serde_json = "1"
 tar = "0.4"
 tempfile = "3"
 thiserror = "2"
-ureq = { version = "2", features = ["rustls"] }
+ureq = { version = "3", features = ["rustls"] }
 url = "2"
 walkdir = "2"
 
