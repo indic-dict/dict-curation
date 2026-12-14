@@ -84,19 +84,19 @@ fn babylon_dump(
 #[pyo3(signature = (file_path, transformer, dry_run=false))]
 fn babylon_transform_file(
   file_path: &str,
-  transformer: PyObject,
+  transformer: Py<PyAny>,
   dry_run: bool,
 ) -> PyResult<()> {
   let res = dict_curation::babylon::transform_file(
     Path::new(file_path),
     |headwords, definition| {
-      Python::with_gil(|py| {
+      Python::attach(|py| {
         let out = transformer
           .call1(py, (headwords.to_vec(), definition))
           .map_err(|e| DictCurationError::Message(e.to_string()))?;
         let pair: (Vec<String>, String) = out
           .extract(py)
-          .map_err(|e| DictCurationError::Message(e.to_string()))?;
+          .map_err(|e: PyErr| DictCurationError::Message(e.to_string()))?;
         Ok(pair)
       })
     },
@@ -389,7 +389,7 @@ fn transform_standard_headwords(
 fn fix_headwords(
   infile_str: &str,
   output_ext: &str,
-  headword_transformer: Option<PyObject>,
+  headword_transformer: Option<Py<PyAny>>,
   sort: bool,
 ) -> PyResult<String> {
   let out = match headword_transformer {
@@ -400,13 +400,13 @@ fn fix_headwords(
       Path::new(infile_str),
       output_ext,
       Some(|orig: Vec<String>| {
-        Python::with_gil(|py| {
+        Python::attach(|py| {
           let obj = py_fn
             .call1(py, (orig,))
             .map_err(|e| DictCurationError::Message(e.to_string()))?;
           let items: Vec<String> = obj
             .extract(py)
-            .map_err(|e| DictCurationError::Message(e.to_string()))?;
+            .map_err(|e: PyErr| DictCurationError::Message(e.to_string()))?;
           Ok(items)
         })
       }),
@@ -496,7 +496,7 @@ fn write_files_list_md(
 
 // ---------- stardict.github_repo ----------
 
-#[pyclass(name = "ReleaseAsset")]
+#[pyclass(name = "ReleaseAsset", from_py_object)]
 #[derive(Clone)]
 struct ReleaseAsset {
   #[pyo3(get, set)]
@@ -544,7 +544,7 @@ impl From<&ReleaseAsset> for dict_curation::stardict::github_repo::ReleaseAsset 
   }
 }
 
-#[pyclass(name = "GithubRepo")]
+#[pyclass(name = "GithubRepo", from_py_object)]
 #[derive(Clone)]
 struct GithubRepo {
   inner: dict_curation::stardict::github_repo::GithubRepo,
