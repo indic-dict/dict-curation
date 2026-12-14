@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "dict_curation"
-version = "0.1.0"
+version = "0.1.1"
 description = "Dictionary curation, Babylon/StarDict build, headword expansion, and installer toolkit (Rust core, Python shell)."
 readme = "README.md"
 requires-python = ">=3.12"

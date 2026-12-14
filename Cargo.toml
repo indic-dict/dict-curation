@@ -1,6 +1,6 @@
 [package]
 name = "dict_curation"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 authors = ["Sanskrit programmers <sanskrit-programmers@googlegroups.com>"]
 description = "Dictionary curation, Babylon/StarDict build, headword expansion, and installer toolkit."
@@ -12,11 +12,20 @@ keywords = ["dictionary", "stardict", "babylon", "sanskrit", "curation"]
 categories = ["text-processing"]
 include = ["/src/**/*", "/Cargo.toml", "/README.md", "/LICENSE*"]
 
+[[bin]]
+name = "dict-tools"
+path = "src/bin/dict-tools.rs"
+
+[[bin]]
+name = "dict-curation"
+path = "src/bin/dict-curation.rs"
+
 [workspace]
 members = ["python"]
 
 [dependencies]
 chrono = "0.4"
+clap = { version = "4", features = ["derive"] }
 csv = "1"
 curation_utils = "0.2"
 flate2 = "1"
