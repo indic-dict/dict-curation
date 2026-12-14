@@ -1,6 +1,3 @@
-# This workflow will install Python dependencies, run tests and lint with a variety of Python versions
-# For more information see: https://help.github.com/actions/language-and-framework-guides/using-python-with-github-actions
-
 name: Python package
 
 on:
@@ -8,15 +5,17 @@ on:
     branches: [ master ]
   pull_request:
     branches: [ master ]
+  workflow_dispatch:
 
 jobs:
   build:
+    permissions:
+      id-token: write
 
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     strategy:
       matrix:
-        python-version: ["3.12"]
-#         python-version: [3.5, 3.6, 3.7, 3.8]
+        python-version: ['3.12']
 
     steps:
     - uses: actions/checkout@v7
@@ -24,32 +23,53 @@ jobs:
       uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
-    - name: Install doc_curation dependencies
+        cache: 'pip'
+        cache-dependency-path: requirements.txt
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@stable
+    - name: Install build and lint tools
       run: |
         python -m pip install --upgrade pip
-        pip install pikepdf
-
+        pip install maturin twine ruff
+    - name: Run Rust unit tests
+      run: |
+        cargo test --release --lib
     - name: Lint critical syntax and undefined names
       run: |
-        pip install ruff
-        ruff check --select E9,F63,F7,F82 dict_curation/babylon dict_curation/stardict dict_curation_projects/conversion/babylon/dict_specific/veda tests
+        ruff check --select E9,F63,F7,F82 dict_curation dict_curation_projects/conversion/babylon/dict_specific/veda tests
     - name: Build package
       run: |
-        python -m pip install .
-        pip install git+https://github.com/sanskrit-coders/doc_curation.git@master
-        pip install setuptools wheel twine
-        python setup.py bdist_wheel
-    - name: Build test
+        docker run --rm -v "$PWD":/io -w /io quay.io/pypa/manylinux_2_34_x86_64 bash -lc '/opt/python/cp312-cp312/bin/pip install -q maturin && /opt/python/cp312-cp312/bin/maturin build --release --interpreter python3.12 --out dist'
+        twine check dist/*
+        python -m pip install dist/*.whl
+    - name: Copy built extension into source tree for pytest
+      working-directory: /tmp
       run: |
-        python -c "import dict_curation"
-    - name: Test with pytest
+        cp "$(python -c 'import dict_curation._core as m; print(m.__file__)')" "$GITHUB_WORKSPACE/dict_curation/_core.abi3.so"
+    - name: Build test (outside checkout)
+      working-directory: /tmp
+      run: |
+        python -c "
+        import importlib, pathlib, pkgutil, dict_curation
+        pkg_dir = pathlib.Path(dict_curation.__file__).resolve().parent
+        assert 'site-packages' in str(pkg_dir), pkg_dir
+        count = 0
+        for info in pkgutil.walk_packages(dict_curation.__path__, dict_curation.__name__ + '.'):
+          importlib.import_module(info.name)
+          count += 1
+        print(f'Verified bare wheel install ({count} modules) at {pkg_dir}')
+        "
+    - name: Test bare wheel with pytest
       run: |
         pip install pytest
+        pytest tests/babylon_test.py tests/stardict_tools_test.py tests/cstt_bharatavani_test.py tests/optional_deps_test.py
+    - name: Test with pytest
+      run: |
+        pip install doc_curation md-curation>=0.2.2 vidyut regex
         pytest
     - name: Upload package
+      if: ${{ github.event_name != 'pull_request' }}
       uses: pypa/gh-action-pypi-publish@release/v1
-      if: ${{ github.event_name != 'pull_request'}}
       with:
-        user: __token__
         skip-existing: true
         password: ${{ secrets.PYPI_API_TOKEN }}

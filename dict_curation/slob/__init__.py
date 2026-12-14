@@ -29,7 +29,16 @@ from threading import RLock
 from types import MappingProxyType
 from uuid import uuid4, UUID
 
-import icu
+def _require_icu():
+  import icu
+  return icu
+
+
+PRIMARY = 0
+SECONDARY = 1
+TERTIARY = 2
+QUATERNARY = 3
+IDENTICAL = 15
 
 DEFAULT_COMPRESSION = 'lzma2'
 
@@ -67,13 +76,7 @@ MAX_TINY_TEXT_LEN = calcmax(U_CHAR)
 MAX_LARGE_BYTE_STRING_LEN = calcmax(U_INT)
 MAX_BIN_ITEM_COUNT = calcmax(U_SHORT)
 
-from icu import Locale, Collator, UCollAttribute, UCollAttributeValue
-
-PRIMARY = Collator.PRIMARY
-SECONDARY = Collator.SECONDARY
-TERTIARY = Collator.TERTIARY
-QUATERNARY = Collator.QUATERNARY
-IDENTICAL = Collator.IDENTICAL
+# Lazy ICU constants defined above.
 
 
 def init_compressions():
@@ -157,10 +160,11 @@ class TagNotFound(Exception):
 
 @lru_cache(maxsize=None)
 def sortkey(strength, maxlength=None):
-  c = Collator.createInstance(Locale(''))
+  icu = _require_icu()
+  c = icu.Collator.createInstance(icu.Locale(''))
   c.setStrength(strength)
-  c.setAttribute(UCollAttribute.ALTERNATE_HANDLING,
-                 UCollAttributeValue.SHIFTED)
+  c.setAttribute(icu.UCollAttribute.ALTERNATE_HANDLING,
+                 icu.UCollAttributeValue.SHIFTED)
   if maxlength is None:
     return c.getSortKey
   else:
@@ -168,10 +172,11 @@ def sortkey(strength, maxlength=None):
 
 
 def sortkey_length(strength, word):
-  c = Collator.createInstance(Locale(''))
+  icu = _require_icu()
+  c = icu.Collator.createInstance(icu.Locale(''))
   c.setStrength(strength)
-  c.setAttribute(UCollAttribute.ALTERNATE_HANDLING,
-                 UCollAttributeValue.SHIFTED)
+  c.setAttribute(icu.UCollAttribute.ALTERNATE_HANDLING,
+                 icu.UCollAttributeValue.SHIFTED)
   coll_key = c.getSortKey(word)
   return len(coll_key) - 1 #subtract 1 for ending \x00 byte
 
@@ -656,7 +661,7 @@ class BinMemWriter:
   def __len__(self):
     return len(self.item_dir)
 
-  def finalize(self, fout: 'output file', compress: 'function'):
+  def finalize(self, fout, compress):
     count = len(self)
     fout.write(pack(U_INT, count))
     for content_type_id in self.content_type_ids:
@@ -899,6 +904,7 @@ class Writer(object):
     self.blob_count = 0
     self.ref_count = 0
     self.bin_count = 0
+    icu = _require_icu()
     self._tags = {
       'version.python': sys.version.replace('\n', ' '),
       'version.pyicu': icu.VERSION,

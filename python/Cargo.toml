@@ -1,0 +1,20 @@
+[package]
+name = "dict_curation-python"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+doc = false
+
+[dependencies]
+dict_curation = { path = ".." }
+indexmap = "2"
+pyo3 = { version = "0.23.3", features = ["extension-module", "abi3-py37"] }
+regex = "1"
+
+[package.metadata.maturin]
+name = "dict_curation._core"
+python-source = ".."

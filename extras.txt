@@ -1,2 +1,6 @@
+PyICU
 aksharamukha
 pyglossary
+doc_curation
+md-curation>=0.2.2
+vidyut

@@ -1,0 +1,38 @@
+[package]
+name = "dict_curation"
+version = "0.1.0"
+edition = "2021"
+authors = ["Sanskrit programmers <sanskrit-programmers@googlegroups.com>"]
+description = "Dictionary curation, Babylon/StarDict build, headword expansion, and installer toolkit."
+homepage = "https://github.com/indic-dict/dict-curation"
+repository = "https://github.com/indic-dict/dict-curation"
+license = "MIT"
+readme = "README.md"
+keywords = ["dictionary", "stardict", "babylon", "sanskrit", "curation"]
+categories = ["text-processing"]
+include = ["/src/**/*", "/Cargo.toml", "/README.md", "/LICENSE*"]
+
+[workspace]
+members = ["python"]
+
+[dependencies]
+chrono = "0.4"
+csv = "1"
+curation_utils = "0.2"
+flate2 = "1"
+glob = "0.3"
+indexmap = "2"
+isolang = { version = "2.4", features = ["lowercase_names"] }
+regex = "1"
+sanscript = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tar = "0.4"
+tempfile = "3"
+thiserror = "2"
+ureq = { version = "2", features = ["rustls"] }
+url = "2"
+walkdir = "2"
+
+[profile.release]
+lto = true

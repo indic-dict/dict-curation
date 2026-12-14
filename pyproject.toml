@@ -1,0 +1,56 @@
+[build-system]
+requires = ["maturin>=1.5,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "dict_curation"
+version = "0.1.0"
+description = "Dictionary curation, Babylon/StarDict build, headword expansion, and installer toolkit (Rust core, Python shell)."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Sanskrit programmers", email = "sanskrit-programmers@googlegroups.com" }]
+keywords = ["dictionary", "stardict", "babylon", "sanskrit", "curation"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+]
+dependencies = [
+  "indic_transliteration>=2.3.108",
+  "curation_utils>=0.3.1",
+  "tqdm",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+extras = [
+  "PyICU",
+  "aksharamukha",
+  "pyglossary",
+  "doc_curation",
+  "md-curation>=0.2.2",
+  "vidyut",
+]
+all = [
+  "indic_transliteration>=2.3.108",
+  "curation_utils>=0.3.1",
+  "tqdm",
+  "PyICU",
+  "aksharamukha",
+  "pyglossary",
+  "doc_curation",
+  "md-curation>=0.2.2",
+  "vidyut",
+]
+
+[project.scripts]
+dict-tools = "dict_curation.stardict.cli:main"
+dict-curation = "dict_curation.stardict.cli:main"
+
+[tool.maturin]
+manifest-path = "python/Cargo.toml"
+python-source = "."
+python-packages = ["dict_curation", "dict_curation_projects"]
+module-name = "dict_curation._core"
+features = []

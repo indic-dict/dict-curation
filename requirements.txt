@@ -1,6 +1,3 @@
-indic_transliteration
-curation_utils
-doc_curation
+indic_transliteration>=2.3.108
+curation_utils>=0.3.1
 tqdm
-PyICU
-vidyut

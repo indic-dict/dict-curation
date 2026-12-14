@@ -21,7 +21,7 @@ from typing import Iterable, Sequence
 from indic_transliteration import sanscript
 from vidyut.kosha import PadaEntry
 
-from doc_curation.md.content_processor.details import common as details_common
+from md_curation.content_processor.details import common as details_common
 from doc_curation.sanskrit.accent import provenance as accent_prov
 from doc_curation.sanskrit.accent import shatapatha_solver as ss
 from dict_curation_projects.conversion.babylon.dict_specific.veda import (

@@ -720,7 +720,7 @@ def collect_corpus_svara_derivations(
   Follows ``js_include`` URLs (caching parsed static files in memory) so shared RV/AV/TS/VS-M
   mantras contribute their verified derivations cleanly to every recension's dictionary.
   """
-  from doc_curation.md.content_processor.include.seeker import resolve_include_file_path
+  from md_curation.content_processor.include.seeker import resolve_include_file_path
 
   key = corpus_key.lower()
   if key == "sb":
