@@ -1,6 +1,6 @@
 """Tests for Vedic prakṛti-svara normalization, stemming, vocative guard, and Babylon export."""
 
-from doc_curation.sanskrit.accent import shatapatha_solver as _ss
+from dict_curation_projects.conversion.babylon.dict_specific.veda import _accent_utils as _ss
 import pytest
 
 from dict_curation_projects.conversion.babylon.dict_specific.veda import prakrti_svara

@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 
 from md_curation.content_processor.details.common import parse_top_level_details
-from doc_curation.sanskrit.accent.reconciler import find_js_include_spans
+from ._accent_utils import find_js_include_spans
 
 from . import taittiriya, taittiriya_brahmana
 from .padasvara_common import (

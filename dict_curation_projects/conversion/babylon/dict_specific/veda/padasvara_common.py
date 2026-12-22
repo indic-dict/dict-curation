@@ -13,7 +13,7 @@ from typing import Callable, Iterable, Sequence
 import zlib
 
 from dict_curation import Definition, babylon
-from doc_curation.sanskrit.accent import shatapatha_solver as ss
+from . import _accent_utils as ss
 from indic_transliteration import sanscript
 from indic_transliteration.sanscript.schemes.brahmic import accent
 import regex

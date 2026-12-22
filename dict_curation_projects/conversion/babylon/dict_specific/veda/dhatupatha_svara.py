@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 
-from doc_curation.sanskrit.accent import shatapatha_solver as ss
+from . import _accent_utils as ss
 import regex
 
 from .padasvara_common import (

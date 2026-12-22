@@ -19,7 +19,7 @@ import re
 from typing import Iterable, Sequence
 
 from dict_curation import Definition, babylon
-from doc_curation.sanskrit.accent import shatapatha_solver as ss
+from . import _accent_utils as ss
 from indic_transliteration import sanscript
 import regex
 from vidyut.kosha import Kosha, PadaEntry, PratipadikaEntry

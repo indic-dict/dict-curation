@@ -22,8 +22,8 @@ from indic_transliteration import sanscript
 from vidyut.kosha import PadaEntry
 
 from md_curation.content_processor.details import common as details_common
-from doc_curation.sanskrit.accent import provenance as accent_prov
-from doc_curation.sanskrit.accent import shatapatha_solver as ss
+from . import _accent_utils as accent_prov
+from . import _accent_utils as ss
 from dict_curation_projects.conversion.babylon.dict_specific.veda import (
     padasvara_common,
     prakrti_svara,

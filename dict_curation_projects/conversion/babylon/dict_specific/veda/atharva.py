@@ -12,8 +12,7 @@ from dict_curation import Definition, babylon
 from dict_curation.babylon import header_helper
 from indic_transliteration.sanscript.schemes.brahmic import accent
 
-from doc_curation.sanskrit.accent.reconciler import find_js_include_spans
-from doc_curation.sanskrit.accent.samhita_splitter import parse_top_level_details
+from ._accent_utils import find_js_include_spans, parse_top_level_details
 
 from .padasvara_common import build_visvara_headwords
 

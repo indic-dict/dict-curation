@@ -14,10 +14,10 @@ import os
 from pathlib import Path
 import re
 
-from doc_curation.sanskrit.accent.reconciler import find_js_include_spans
-from doc_curation.sanskrit.accent.shatapatha_solver import (
+from ._accent_utils import (
     _is_dual_accent_word,
     _normalize_lookup_key,
+    find_js_include_spans,
 )
 
 from . import taittiriya

@@ -453,7 +453,7 @@ def test_padasvara_and_prakrti_svara_derivations_roundtrip(tmp_path: Path):
   form_derivs = prakrti_svara.load_padasvara_derivations(bab_path)
   assert form_derivs["अग्नि᳓म्"] == ("उणा॰ ४.५० नि, प्रत्ययस्वरः पा॰ ३.१.३",)
   assert any(f == "अग्नि᳓म्" and l == ("1.1.1",) for f, _, l in raw_entries)
-  from doc_curation.sanskrit.accent import shatapatha_solver as _ss
+  from dict_curation_projects.conversion.babylon.dict_specific.veda import _accent_utils as _ss
   defs_dev, _, _ = prakrti_svara.generate_prakrti_definitions(
       raw_entries, already_us=True, vedaweb_prior={}, form_derivations=form_derivs
   )
